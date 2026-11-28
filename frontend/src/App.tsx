@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-route
 
 import { ProtectedRoute } from '@/components/ProtectedRoute'
 import { supabase } from '@/lib/supabase'
+import { ChatPage } from '@/pages/ChatPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { SignupPage } from '@/pages/SignupPage'
 
@@ -15,28 +16,7 @@ function WorkspacePage() {
     }
   }
 
-  return (
-    <main className="workspace-page">
-      <header className="workspace-header">
-        <div>
-          <p className="auth-kicker">Driftwood Capital</p>
-          <h1>Document Copilot</h1>
-        </div>
-        <button className="sign-out" type="button" onClick={handleSignOut}>
-          Sign out
-        </button>
-      </header>
-      <section className="workspace-empty" aria-labelledby="workspace-title">
-        <span className="workspace-line" aria-hidden="true" />
-        <p className="auth-kicker">Your research desk</p>
-        <h2 id="workspace-title">Ready for your next question.</h2>
-        <p>
-          Your authenticated workspace is ready. Document search and cited
-          answers will appear here next.
-        </p>
-      </section>
-    </main>
-  )
+  return <ChatPage onSignOut={() => void handleSignOut()} />
 }
 
 function App() {

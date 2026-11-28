@@ -95,10 +95,11 @@ tell me
 ---
 
 ### Phase 8: Chat API & Streaming Server (FastAPI)
-- [ ] Build thread management endpoints (`GET /api/v1/threads`, `POST /api/v1/threads`, `DELETE /api/v1/threads/{id}`).
-- [ ] Build streaming chat endpoint (`POST /api/v1/chat/stream`) yielding Server-Sent Events (SSE).
+- [x] Build stubbed thread management endpoints (`GET /api/v1/threads`, `POST /api/v1/threads`, `DELETE /api/v1/threads/{id}`).
+- [x] Build stubbed streaming chat endpoint (`POST /api/v1/chat/stream`) yielding Server-Sent Events (SSE).
 - [ ] Stream token deltas, citation markers, source metadata, and completion events.
-- [ ] Persist conversation history, assistant responses, and citations inside an atomic database transaction.
+- [x] Persist conversation history and assistant responses inside an atomic
+  database transaction for the stubbed chat slice; citations remain pending.
 
 ---
 
