@@ -1,9 +1,9 @@
 """Deterministic citation checks for grounded assistant responses."""
 
-import uuid
+import re
 from collections.abc import Mapping
 
-from app.assistant.outputs import GroundedAnswer, SourcePassage
+from app.assistant.outputs import Citation, DraftAnswer, GroundedAnswer, SourcePassage
 from retrieval_engine.models import RetrievalPassage
 
 INSUFFICIENT_EVIDENCE_ANSWER = (
@@ -31,32 +31,39 @@ def refuse_answer(evidence_status: str = "insufficient") -> GroundedAnswer:
 
 
 def validate_grounded_answer(
-    answer: GroundedAnswer,
-    retrieved_passages: Mapping[uuid.UUID, RetrievalPassage],
+    answer: DraftAnswer,
+    retrieved_passages: Mapping[int, RetrievalPassage],
 ) -> GroundedAnswer:
     """Reject unsupported citations and attach source data from retrieval."""
     if answer.evidence_status != "sufficient" or not answer.citations:
         return refuse_answer(answer.evidence_status)
 
-    cited_ids: list[uuid.UUID] = []
-    seen_cited_ids: set[uuid.UUID] = set()
+    answer_markers = set(re.findall(r"\[[0-9]+\]", answer.answer))
+    citations: list[Citation] = []
+    cited_passages: list[SourcePassage] = []
     markers: set[str] = set()
     for citation in answer.citations:
-        passage = retrieved_passages.get(citation.chunk_id)
+        passage = retrieved_passages.get(citation.source)
+        marker = f"[{citation.source}]"
         if (
             passage is None
-            or citation.marker in markers
-            or citation.marker not in answer.answer
+            or marker in markers
+            or marker not in answer_markers
             or citation.quote not in passage.chunk_text
         ):
             return refuse_answer()
-        markers.add(citation.marker)
-        if citation.chunk_id not in seen_cited_ids:
-            cited_ids.append(citation.chunk_id)
-            seen_cited_ids.add(citation.chunk_id)
+        markers.add(marker)
+        citations.append(
+            Citation(marker=marker, chunk_id=passage.chunk_id, quote=citation.quote)
+        )
+        cited_passages.append(SourcePassage.from_retrieval(passage))
 
-    cited_passages = [
-        SourcePassage.from_retrieval(retrieved_passages[chunk_id])
-        for chunk_id in cited_ids
-    ]
-    return answer.model_copy(update={"cited_passages": cited_passages})
+    if answer_markers != markers:
+        return refuse_answer()
+
+    return GroundedAnswer(
+        answer=answer.answer,
+        evidence_status=answer.evidence_status,
+        citations=citations,
+        cited_passages=cited_passages,
+    )

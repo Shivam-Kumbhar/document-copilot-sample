@@ -292,6 +292,7 @@ export function ChatPage({ onSignOut }: ChatPageProps) {
       let assistantText = ''
       let messageData: MessageData = { citations: [], sources: [] }
       let didComplete = false
+      let didReceiveAnswer = false
 
       function updateTemporaryAssistant(
         update: (message: ChatMessage) => ChatMessage,
@@ -310,11 +311,12 @@ export function ChatPage({ onSignOut }: ChatPageProps) {
           throw new Error('The chat stream returned invalid event data.')
         }
 
-        if (event.name === 'token') {
-          if (typeof event.data.text !== 'string') {
-            throw new Error('The chat stream returned an invalid text delta.')
+        if (event.name === 'answer') {
+          if (typeof event.data.text !== 'string' || didReceiveAnswer) {
+            throw new Error('The chat stream returned an invalid answer.')
           }
-          assistantText += event.data.text
+          assistantText = event.data.text
+          didReceiveAnswer = true
           updateTemporaryAssistant((message) => ({
             ...message,
             content: assistantText,
@@ -350,9 +352,10 @@ export function ChatPage({ onSignOut }: ChatPageProps) {
         if (event.name === 'done') {
           const evidenceStatus = event.data.evidence_status
           if (
-            evidenceStatus !== 'sufficient' &&
-            evidenceStatus !== 'insufficient' &&
-            evidenceStatus !== 'conflicting'
+            !didReceiveAnswer ||
+            (evidenceStatus !== 'sufficient' &&
+              evidenceStatus !== 'insufficient' &&
+              evidenceStatus !== 'conflicting')
           ) {
             throw new Error('The chat stream returned an invalid completion event.')
           }

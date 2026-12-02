@@ -1,6 +1,8 @@
 """Chat application service helpers."""
 
+import asyncio
 import uuid
+from collections.abc import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -75,9 +77,12 @@ async def generate_and_persist_turn(
     session: AsyncSession,
     thread: ChatThread,
     user_content: str,
+    is_disconnected: Callable[[], Awaitable[bool]] | None = None,
 ) -> tuple[GroundedAnswer, uuid.UUID]:
     """Generate, verify, and atomically persist a grounded assistant turn."""
     answer = await answer_question(session, user_content)
+    if is_disconnected is not None and await is_disconnected():
+        raise asyncio.CancelledError()
     assistant_data: dict[str, object] = {
         "evidence_status": answer.evidence_status,
         "citations": [

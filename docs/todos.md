@@ -9,7 +9,8 @@ This file is the single source of truth for all project deliverables, mirrors Da
 - [x] Authorized analysts can sign in and sign up via Supabase Auth.
 - [x] Pilot SEC 10-K corpus (Apple, Amazon, Alphabet, Microsoft, NVIDIA) is ingested without duplicates.
 - [x] Users can create, view, chat within, and delete conversation threads.
-- [x] Streamed SSE answers from the FastAPI backend with token deltas.
+- [x] SSE delivers a completed, verified answer with citations and source metadata.
+- [ ] Stream verified answer tokens incrementally without exposing unverified claims.
 - [x] Every factual claim includes clickable citations linking to source document passages.
 - [x] Unsupported/out-of-domain questions return a controlled insufficient-evidence refusal.
 - [ ] Strict row-level security (RLS) ensures users cannot access other users' threads or messages.
@@ -36,8 +37,8 @@ This file is the single source of truth for all project deliverables, mirrors Da
 - [x] Configure Tailwind CSS v4 and initialize `shadcn/ui` with base theme and button primitive.
 - [x] Configure code quality tooling: Ruff linter/formatter for backend; ESLint and TypeScript checking for frontend.
 - [x] Create `backend/app/api/` modular router structure.
-- [x] Add CORS middleware in FastAPI from `settings.allowed_origins`.
-- [x] Add structured JSON logging and health endpoint (`GET /api/v1/health`).
+- [x] Add CORS middleware with both local Vite origins in development and an explicit production allowlist.
+- [x] Add structured JSON logging, liveness (`GET /api/v1/health`), and database readiness (`GET /api/v1/health/ready`).
 
 ---
 
@@ -99,8 +100,8 @@ This file is the single source of truth for all project deliverables, mirrors Da
 
 ### Phase 8: Chat API & Streaming Server (FastAPI)
 - [x] Build thread management endpoints (`GET /api/v1/threads`, `POST /api/v1/threads`, `DELETE /api/v1/threads/{id}`).
-- [x] Build the grounded streaming chat endpoint (`POST /api/v1/chat/stream`) yielding Server-Sent Events (SSE).
-- [x] Stream token deltas, citation markers, source metadata, and completion events.
+- [x] Build the grounded chat endpoint (`POST /api/v1/chat/stream`) yielding Server-Sent Events (SSE).
+- [x] Send one completed, verified answer event, then citation markers, source metadata, and a completion event. The current structured-output and second-pass verification checks require the full answer before it can be shown.
 - [x] Persist conversation history and assistant responses inside an atomic
   database transaction, including grounded citations and source metadata.
 

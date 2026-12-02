@@ -93,7 +93,19 @@ export async function streamRequest(
   }
 
   if (!response.ok) {
-    throw new ApiError('The chat request could not be completed.', response.status)
+    let message = 'The chat request could not be completed.'
+    if (response.headers.get('content-type')?.includes('application/json')) {
+      const payload: unknown = await response.json()
+      if (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'detail' in payload &&
+        typeof payload.detail === 'string'
+      ) {
+        message = payload.detail
+      }
+    }
+    throw new ApiError(message, response.status)
   }
 
   return response

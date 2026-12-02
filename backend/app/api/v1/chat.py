@@ -1,16 +1,18 @@
 """Streaming chat endpoint."""
 
+import asyncio
 import json
 import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic_ai.exceptions import (
     ModelAPIError,
     UnexpectedModelBehavior,
     UsageLimitExceeded,
 )
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import StreamingResponse
 
@@ -27,18 +29,14 @@ def _event(event: str, data: dict[str, object]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-def _token_chunks(text: str, size: int = 24) -> list[str]:
-    """Split completed text into bounded SSE token-delta chunks."""
-    return [text[index : index + size] for index in range(0, len(text), size)]
-
-
 @router.post("/stream")
 async def stream_chat(
     request: ChatRequest,
     current_user: CurrentUser,
     session: DatabaseSession,
+    http_request: Request,
 ) -> StreamingResponse:
-    """Generate a verified grounded answer, persist it, then stream it."""
+    """Send a completed, verified answer as SSE after atomic persistence."""
     thread = await find_owned_thread(
         session,
         uuid.UUID(str(current_user.id)),
@@ -55,7 +53,11 @@ async def stream_chat(
             session,
             thread,
             request.message,
+            http_request.is_disconnected,
         )
+    except asyncio.CancelledError:
+        await session.rollback()
+        raise
     except (
         ModelAPIError,
         UnexpectedModelBehavior,
@@ -67,10 +69,15 @@ async def stream_chat(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="The research model could not generate a response.",
         ) from exc
+    except (SQLAlchemyError, OSError) as exc:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The database is unavailable.",
+        ) from exc
 
     async def events() -> AsyncIterator[str]:
-        for chunk in _token_chunks(answer.answer):
-            yield _event("token", {"text": chunk})
+        yield _event("answer", {"text": answer.answer})
         for citation in answer.citations:
             yield _event(
                 "citation",

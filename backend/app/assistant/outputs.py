@@ -62,21 +62,46 @@ class SourcePassage(BaseModel):
         )
 
 
-class GroundedAnswer(BaseModel):
-    """Agent answer with evidence status and validated citation references."""
+class DraftCitation(BaseModel):
+    """Reference to a numbered passage returned by a filing tool."""
 
-    answer: str = Field(
-        description="Concise response grounded only in source passages."
+    source: int = Field(
+        ge=1, description="The passage's source number. For marker [3], use 3."
     )
+    quote: str = Field(
+        min_length=1, description="A short verbatim quote from the passage."
+    )
+
+
+class FilingExcerpt(BaseModel):
+    """Passage and citation number shown to the research model."""
+
+    source: int
+    ticker: str
+    fiscal_year: int
+    filing_type: str
+    text: str
+
+
+class DraftAnswer(BaseModel):
+    """Research model output before citation validation."""
+
+    answer: str = Field(description="Concise answer with source numbers in brackets.")
     evidence_status: Literal["sufficient", "insufficient", "conflicting"] = Field(
         description=(
             "Whether retrieved passages support the answer, are insufficient, "
             "or contain materially conflicting evidence."
         )
     )
-    citations: list[Citation] = Field(
-        description="Citations for factual claims, using exact quotes and retrieved chunk IDs."
-    )
+    citations: list[DraftCitation]
+
+
+class GroundedAnswer(BaseModel):
+    """Answer with source passages attached by the application."""
+
+    answer: str
+    evidence_status: Literal["sufficient", "insufficient", "conflicting"]
+    citations: list[Citation]
     cited_passages: list[SourcePassage] = Field(
         default_factory=list,
         description="Passages attached by the application after citation validation.",

@@ -2,13 +2,14 @@
 
 import re
 
-from sqlalchemy import func, select
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.document_chunk import DocumentChunk
 from app.database.source_document import SourceDocument
 from retrieval_engine.filters import apply_filters
 from retrieval_engine.models import FilterParams, RetrievalPassage
+from retrieval_engine.passages import select_passages
 
 
 def build_tsquery(query_text: str) -> str:
@@ -32,10 +33,8 @@ async def keyword_search(
 
     tsquery = func.to_tsquery("english", tsquery_text)
     rank = func.ts_rank_cd(DocumentChunk.search_vector, tsquery, 32)
-    stmt = (
-        select(DocumentChunk, SourceDocument, rank.label("keyword_score"))
-        .join(SourceDocument, DocumentChunk.document_id == SourceDocument.id)
-        .where(DocumentChunk.search_vector.op("@@")(tsquery))
+    stmt = select_passages(rank.label("keyword_score")).where(
+        DocumentChunk.search_vector.op("@@")(tsquery)
     )
     stmt = apply_filters(stmt, filters, SourceDocument.__table__)
     stmt = stmt.order_by(rank.desc()).limit(k)

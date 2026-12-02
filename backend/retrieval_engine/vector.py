@@ -1,12 +1,12 @@
 """Vector similarity search over pgvector embeddings."""
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.document_chunk import DocumentChunk
 from app.database.source_document import SourceDocument
 from retrieval_engine.filters import apply_filters
 from retrieval_engine.models import FilterParams, RetrievalPassage
+from retrieval_engine.passages import select_passages
 
 
 async def vector_search(
@@ -17,14 +17,8 @@ async def vector_search(
 ) -> list[RetrievalPassage]:
     """Return the nearest passages by cosine similarity."""
     distance = DocumentChunk.embedding.cosine_distance(query_embedding)
-    stmt = (
-        select(
-            DocumentChunk,
-            SourceDocument,
-            distance.label("cosine_distance"),
-        )
-        .join(SourceDocument, DocumentChunk.document_id == SourceDocument.id)
-        .where(DocumentChunk.embedding.is_not(None))
+    stmt = select_passages(distance.label("cosine_distance")).where(
+        DocumentChunk.embedding.is_not(None)
     )
     stmt = apply_filters(stmt, filters, SourceDocument.__table__)
     stmt = stmt.order_by(distance).limit(k)

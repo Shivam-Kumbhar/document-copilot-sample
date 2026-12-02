@@ -20,6 +20,7 @@ async def ensure_user(
     user = await session.get(User, user_id)
     if user is None:
         session.add(User(id=user_id, email=email))
+        await session.flush()
     elif email is not None and user.email != email:
         user.email = email
 
@@ -107,5 +108,4 @@ async def persist_turn(
     session.add_all([user_message, assistant_message])
     await session.flush()
     await session.commit()
-    await session.refresh(assistant_message)
     return assistant_message

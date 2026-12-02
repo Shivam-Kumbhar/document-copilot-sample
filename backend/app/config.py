@@ -64,5 +64,20 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
 
+    @property
+    def cors_origins(self) -> list[str]:
+        """Allow both common Vite hostnames during local development."""
+        if self.app_env == "development":
+            return list(
+                dict.fromkeys(
+                    [
+                        *self.allowed_origins,
+                        "http://localhost:5173",
+                        "http://127.0.0.1:5173",
+                    ]
+                )
+            )
+        return self.allowed_origins
+
 
 settings = Settings()

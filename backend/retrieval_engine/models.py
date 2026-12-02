@@ -20,10 +20,13 @@ class FilterParams(BaseModel):
     filing_type: str | None = Field(
         default=None, description="Filing type such as '10-K' or '10-Q'."
     )
+    latest: bool = Field(
+        default=False, description="Limit results to the latest available fiscal year."
+    )
 
     def is_empty(self) -> bool:
         """Return whether no metadata filter is set."""
-        return all(value is None for value in self.model_dump().values())
+        return not self.model_dump(exclude_defaults=True)
 
 
 class RetrievalPassage(BaseModel):

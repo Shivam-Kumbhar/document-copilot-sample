@@ -1,27 +1,151 @@
 """Unit tests for grounded chat streaming helpers."""
 
+import asyncio
+import json
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.v1.chat import _token_chunks
-from app.assistant.outputs import GroundedAnswer
-from app.chat.schemas import MessageResponse
+from app.api.v1.chat import stream_chat
+from app.assistant.outputs import Citation, GroundedAnswer
+from app.chat.schemas import ChatRequest, MessageResponse
 from app.chat.service import generate_and_persist_turn
 from app.database.chat_thread import ChatThread
 
 
-def test_token_chunks_preserve_answer_text() -> None:
-    """SSE token chunks cover the complete response without changing text."""
-    answer = "Evidence supports this conclusion across the available filing."
+def _frames(response_text: str) -> list[tuple[str, dict[str, object]]]:
+    return [
+        (
+            event_line.removeprefix("event: "),
+            json.loads(data_line.removeprefix("data: ")),
+        )
+        for frame in response_text.strip().split("\n\n")
+        for event_line, data_line in [frame.split("\n")]
+    ]
 
-    chunks = _token_chunks(answer, size=10)
 
-    assert "".join(chunks) == answer
-    assert all(len(chunk) <= 10 for chunk in chunks)
+@pytest.mark.asyncio
+async def test_stream_sends_only_completed_verified_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    thread = ChatThread(id=uuid.uuid4(), user_id=uuid.uuid4(), title="Test")
+    session = AsyncMock()
+    answer = GroundedAnswer(
+        answer="Revenue increased [1].",
+        evidence_status="sufficient",
+        citations=[
+            Citation(marker="[1]", chunk_id=uuid.uuid4(), quote="Revenue increased")
+        ],
+        cited_passages=[],
+    )
+    message_id = uuid.uuid4()
+    find_thread = AsyncMock(return_value=thread)
+    generate = AsyncMock(return_value=(answer, message_id))
+    monkeypatch.setattr("app.api.v1.chat.find_owned_thread", find_thread)
+    monkeypatch.setattr("app.api.v1.chat.generate_and_persist_turn", generate)
+
+    response = await stream_chat(
+        ChatRequest(thread_id=thread.id, message="What changed?"),
+        SimpleNamespace(id=thread.user_id),
+        session,
+        SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+    )
+
+    assert response.media_type == "text/event-stream"
+    frames = _frames("".join([frame async for frame in response.body_iterator]))
+    assert [name for name, _ in frames] == ["answer", "citation", "sources", "done"]
+    assert frames[0][1] == {"text": answer.answer}
+    assert frames[1][1] == answer.citations[0].model_dump(mode="json")
+    assert frames[2][1] == {"passages": []}
+    assert frames[3][1] == {
+        "thread_id": str(thread.id),
+        "message_id": str(message_id),
+        "evidence_status": "sufficient",
+    }
+    generate.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("failure", "status_code"),
+    [(TimeoutError(), 502), (SQLAlchemyError(), 503)],
+)
+@pytest.mark.asyncio
+async def test_stream_failures_do_not_emit_success_events(
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Exception,
+    status_code: int,
+) -> None:
+    thread = ChatThread(id=uuid.uuid4(), user_id=uuid.uuid4(), title="Test")
+    session = AsyncMock()
+    monkeypatch.setattr(
+        "app.api.v1.chat.find_owned_thread", AsyncMock(return_value=thread)
+    )
+    monkeypatch.setattr(
+        "app.api.v1.chat.generate_and_persist_turn", AsyncMock(side_effect=failure)
+    )
+
+    with pytest.raises(HTTPException) as raised:
+        await stream_chat(
+            ChatRequest(thread_id=thread.id, message="What changed?"),
+            SimpleNamespace(id=thread.user_id),
+            session,
+            SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+        )
+
+    assert raised.value.status_code == status_code
+    session.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_stream_rolls_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    thread = ChatThread(id=uuid.uuid4(), user_id=uuid.uuid4(), title="Test")
+    session = AsyncMock()
+    monkeypatch.setattr(
+        "app.api.v1.chat.find_owned_thread", AsyncMock(return_value=thread)
+    )
+    monkeypatch.setattr(
+        "app.api.v1.chat.generate_and_persist_turn",
+        AsyncMock(side_effect=asyncio.CancelledError),
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await stream_chat(
+            ChatRequest(thread_id=thread.id, message="What changed?"),
+            SimpleNamespace(id=thread.user_id),
+            session,
+            SimpleNamespace(is_disconnected=AsyncMock(return_value=True)),
+        )
+
+    session.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_disconnected_request_is_not_persisted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    thread = ChatThread(id=uuid.uuid4(), user_id=uuid.uuid4(), title="Test")
+    answer = GroundedAnswer(
+        answer="Completed", evidence_status="insufficient", citations=[]
+    )
+    monkeypatch.setattr(
+        "app.chat.service.answer_question", AsyncMock(return_value=answer)
+    )
+    persist = AsyncMock()
+    monkeypatch.setattr("app.chat.service.chats.persist_turn", persist)
+
+    with pytest.raises(asyncio.CancelledError):
+        await generate_and_persist_turn(
+            AsyncMock(), thread, "Question", AsyncMock(return_value=True)
+        )
+
+    persist.assert_not_awaited()
 
 
 def test_message_response_includes_persisted_evidence_metadata() -> None:
