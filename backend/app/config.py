@@ -31,10 +31,25 @@ class Settings(BaseSettings):
         description="PostgreSQL connection URL for migrations and database access.",
     )
     openai_api_key: SecretStr = Field(description="OpenAI-compatible provider API key.")
+    openai_embedding_api_key: SecretStr = Field(
+        description="API key for the OpenAI-compatible embedding endpoint.",
+    )
+    openai_base_url: str = Field(
+        default="http://localhost:1234/v1",
+        description="OpenAI-compatible base URL (LM Studio: http://localhost:1234/v1).",
+    )
+    openai_embedding_base_url: str = Field(
+        default="http://127.0.0.1:1234/v1",
+        description="OpenAI-compatible base URL for LM Studio embeddings.",
+    )
+    openai_chat_model: str = Field(
+        description="Chat model identifier for the OpenAI-compatible provider.",
+    )
     openai_embedding_model: str = Field(
         description="Embedding model used for document retrieval.",
     )
-    openai_embedding_dimensions: Annotated[int, Field(gt=0)] = Field(
+    openai_embedding_dimensions: Annotated[int, Field(ge=1024, le=1024)] = Field(
+        default=1024,
         description="Embedding vector dimensions.",
     )
     allowed_origins: Annotated[list[str], NoDecode] = Field(

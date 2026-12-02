@@ -19,7 +19,7 @@ export async function request<T>(
 ): Promise<T> {
   const { data, error: sessionError } = await supabase.auth.getSession()
   if (sessionError) {
-    throw new ApiError('Unable to restore your session.')
+    throw new ApiError('Your session could not be restored. Please sign in again.', 401)
   }
 
   const headers = new Headers(init.headers)
@@ -67,6 +67,7 @@ export async function request<T>(
 export async function streamRequest(
   path: string,
   body: unknown,
+  signal?: AbortSignal,
 ): Promise<Response> {
   const { data, error: sessionError } = await supabase.auth.getSession()
   if (sessionError || !data.session?.access_token) {
@@ -85,6 +86,7 @@ export async function streamRequest(
       method: 'POST',
       headers,
       body: JSON.stringify(body),
+      signal,
     })
   } catch {
     throw new ApiError('Unable to reach the Document Copilot API.', 0, true)

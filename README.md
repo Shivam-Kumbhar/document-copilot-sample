@@ -19,7 +19,7 @@ Full brief: [docs/client-brief.md](docs/client-brief.md)
 | Retrieval          | Supabase `pgvector` + Postgres full-text search      |
 | Auth               | Supabase Auth (email only)                           |
 | Hosting            | Railway                                              |
-| LLM + embeddings   | OpenAI                                               |
+| LLM + embeddings   | OpenAI-compatible chat; local LM Studio embeddings  |
 
 ## Repo layout
 
@@ -54,6 +54,7 @@ To be added during the build. Setup guides:
 - [Supabase](docs/guides/supabase-setup.md) — account, hosted project (dashboard or CLI)
 - [Backend](docs/guides/backend-setup.md)
 - [Frontend](docs/guides/frontend-setup.md)
+- [Railway deployment](docs/guides/railway-deployment.md) — separate backend and frontend services
 
 ## Sample SEC data
 
@@ -66,3 +67,30 @@ uv run data/download.py
 
 By default this downloads the latest 5 10-K filings for AAPL, MSFT, NVDA, AMZN, and GOOGL into year folders under `data/downloads/` and writes a `manifest.json`.
 Downloaded files are gitignored; the `data/` folder itself stays in git for the script and notes.
+
+Convert the downloaded HTML filings to Markdown with Docling:
+
+```bash
+uv run --project backend data/convert_to_markdown.py
+```
+
+The Markdown files are written under `data/markdown/` with the same year
+folders as the source files. Both input and output directories can be
+overridden with `--input-dir` and `--output-dir`.
+
+Load the exported Markdown into Supabase:
+
+```bash
+uv run --project backend data/ingest_documents.py
+```
+
+The loader uses the download manifest and upserts by accession number.
+
+Create retrieval-ready chunks and embeddings:
+
+```bash
+uv run --project backend data/ingest_chunks.py
+```
+
+This requires the configured OpenAI-compatible embedding service to be
+available.

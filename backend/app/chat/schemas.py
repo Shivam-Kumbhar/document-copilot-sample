@@ -28,6 +28,7 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     created_at: datetime
+    message_data: dict[str, object] | None = None
 
 
 class ChatRequest(BaseModel):

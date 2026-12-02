@@ -6,15 +6,15 @@ This file is the single source of truth for all project deliverables, mirrors Da
 
 ## 🎯 Definition of Done (MVP Complete)
 
-- [ ] Authorized analysts can sign in and sign up via Supabase Auth.
-- [ ] Pilot SEC 10-K corpus (Apple, Amazon, Alphabet, Microsoft, NVIDIA) is ingested without duplicates.
-- [ ] Users can create, view, chat within, and delete conversation threads.
-- [ ] Streamed SSE answers from the FastAPI backend with token deltas.
-- [ ] Every factual claim includes clickable citations linking to source document passages.
-- [ ] Unsupported/out-of-domain questions return a controlled insufficient-evidence refusal.
+- [x] Authorized analysts can sign in and sign up via Supabase Auth.
+- [x] Pilot SEC 10-K corpus (Apple, Amazon, Alphabet, Microsoft, NVIDIA) is ingested without duplicates.
+- [x] Users can create, view, chat within, and delete conversation threads.
+- [x] Streamed SSE answers from the FastAPI backend with token deltas.
+- [x] Every factual claim includes clickable citations linking to source document passages.
+- [x] Unsupported/out-of-domain questions return a controlled insufficient-evidence refusal.
 - [ ] Strict row-level security (RLS) ensures users cannot access other users' threads or messages.
-- [ ] Hybrid retrieval (pgvector semantic search + PostgreSQL full-text search + RRF fusion) operational.
-- [ ] Grounding validator prevents hallucinations and rejects fabricated citations.
+- [x] Hybrid retrieval (pgvector semantic search + PostgreSQL full-text search + RRF fusion) operational.
+- [x] Grounding validator rejects fabricated citations; verifier cross-checks claims against cited passages.
 - [ ] End-to-end deployment configured for Railway (frontend + backend).
 
 ---
@@ -47,7 +47,7 @@ This file is the single source of truth for all project deliverables, mirrors Da
   - `ChatThread` (`chat_threads`)
   - `ChatMessage` (`chat_messages`)
   - `SourceDocument` (`source_documents`)
-  - `DocumentChunk` (`document_chunks` with `Vector(1536)` and `TSVECTOR`)
+  - `DocumentChunk` (`document_chunks` with `Vector(1024)` and `TSVECTOR`)
   - `MessageCitation` (`message_citations`)
 - [x] Initialize Alembic async migration environment in `backend/alembic/`.
 - [x] Create and review initial migration (`0001_initial_schema.py`) with `pgvector` extension and GIN indexes.
@@ -65,55 +65,59 @@ This file is the single source of truth for all project deliverables, mirrors Da
 - [x] Add test endpoint `GET /api/v1/auth/me` to verify end-to-end token validation from the frontend.
 
 ---
-tell me 
 ### Phase 5: Document Ingestion, Chunking & Embeddings
-- [ ] Run `python data/download.py` to acquire SEC 10-K filings for the 5 target companies (2021–2025).
-- [ ] Build parsing and normalization pipeline in `backend/ingest/` (HTML/EDGAR to clean Markdown).
-- [ ] Implement section-aware chunking strategy (token bounds, heading preservation, source offsets).
-- [ ] Generate 1536-dim vector embeddings in bounded batches via OpenAI-compatible endpoint.
-- [ ] Implement idempotent database writes using `accession_number` and chunk checksums.
-- [ ] Verify zero duplicate documents and inspect chunk quality.
+- [x] Run `uv run data/download.py` to acquire SEC 10-K filings for the 5 target companies (2021–2025).
+- [x] Build parsing and normalization pipeline in `data/convert_to_markdown.py` with Docling (HTML/EDGAR to clean Markdown).
+- [x] Load exported Markdown filings into `source_documents` with idempotent accession-number upserts.
+- [x] Implement section-aware chunking strategy (token bounds, heading preservation, source offsets) in `data/ingest_chunks.py`.
+- [x] Generate 1024-dim vector embeddings in bounded batches via LM Studio Qwen3-Embedding-0.6B (40,090 chunks across 25 documents).
+- [x] Implement idempotent chunk writes with deterministic checksums in `data/ingest_chunks.py`.
+- [x] Verify zero duplicate source documents after the accession-number upsert (25 records loaded; rerun remains idempotent).
 
 ---
 
 ### Phase 6: Hybrid Retrieval Engine
-- [ ] Implement vector similarity search over `document_chunks.embedding` using `pgvector`.
-- [ ] Implement keyword lexical search over `document_chunks.search_vector` using Postgres `to_tsquery`.
-- [ ] Implement Reciprocal Rank Fusion (RRF) in Python to merge vector and keyword scores.
-- [ ] Add metadata filters (company ticker, fiscal year, filing type).
-- [ ] Add context-window neighbor retrieval (surrounding chunks) for expanded context.
+- [x] Implement vector similarity search over `document_chunks.embedding` using `pgvector` in `backend/retrieval_engine/`.
+- [x] Implement keyword lexical search over `document_chunks.search_vector` using Postgres `to_tsquery`.
+- [x] Implement Reciprocal Rank Fusion (RRF) in Python to merge vector and keyword results.
+- [x] Add metadata filters (company ticker, fiscal year, filing type).
+- [x] Add context-window neighbor retrieval (surrounding chunks) for expanded context.
+- [x] Add authenticated test endpoint `POST /api/v1/retrieval/search`.
+- [x] Add unit tests for RRF and filter construction; 6 retrieval tests pass.
 
 ---
 
 ### Phase 7: PydanticAI Grounded Research Agent
-- [ ] Define structured agent models (`Citation`, `SourcePassage`, `GroundedAnswer`).
-- [ ] Configure PydanticAI agent with system prompts enforcing strict evidence-based answers.
-- [ ] Implement agent retrieval tools (`search_filings`, `read_chunk_context`).
-- [ ] Implement post-answer grounding validator (`backend/app/grounding/validator.py`) to verify all citation markers map to actual retrieved chunks.
-- [ ] Implement deterministic fallback: emit explicit refusal when evidence is insufficient or contradictory.
+- [x] Define structured agent models (`Citation`, `SourcePassage`, `GroundedAnswer`).
+- [x] Configure PydanticAI agent with system prompts enforcing strict evidence-based answers.
+- [x] Implement agent retrieval tools (`search_filings`, `read_chunk_context`).
+- [x] Implement post-answer grounding validator (`backend/app/grounding/validator.py`) to verify citation markers and exact quotes against retrieved chunks.
+- [x] Implement deterministic fallback: emit explicit refusal when evidence is insufficient or contradictory.
+- [x] Add a second LLM verification pass for answer claims against cited passages, with a refusal on non-valid verdicts or verifier failures.
 
 ---
 
 ### Phase 8: Chat API & Streaming Server (FastAPI)
-- [x] Build stubbed thread management endpoints (`GET /api/v1/threads`, `POST /api/v1/threads`, `DELETE /api/v1/threads/{id}`).
-- [x] Build stubbed streaming chat endpoint (`POST /api/v1/chat/stream`) yielding Server-Sent Events (SSE).
-- [ ] Stream token deltas, citation markers, source metadata, and completion events.
+- [x] Build thread management endpoints (`GET /api/v1/threads`, `POST /api/v1/threads`, `DELETE /api/v1/threads/{id}`).
+- [x] Build the grounded streaming chat endpoint (`POST /api/v1/chat/stream`) yielding Server-Sent Events (SSE).
+- [x] Stream token deltas, citation markers, source metadata, and completion events.
 - [x] Persist conversation history and assistant responses inside an atomic
-  database transaction for the stubbed chat slice; citations remain pending.
+  database transaction, including grounded citations and source metadata.
 
 ---
 
 ### Phase 9: Full-Stack Frontend Product Experience
-- [ ] Build chat dashboard layout with collapsible thread sidebar.
-- [ ] Implement message thread history loading and real-time streaming message render.
-- [ ] Render interactive citations with hover popovers displaying excerpt, section, and filing link.
-- [ ] Render expandable source viewer showing the full retrieved passage.
-- [ ] Add comprehensive UI states: loading skeletons, empty state, network failure, session expiration.
+- [x] Build chat dashboard layout with collapsible thread sidebar.
+- [x] Implement message thread history loading and real-time streaming message render.
+- [x] Render interactive citations with hover popovers displaying excerpt, section, and filing link.
+- [x] Render expandable source viewer showing the full retrieved passage.
+- [x] Add comprehensive UI states: loading skeletons, empty state, network failure, session expiration.
 
 ---
 
 ### Phase 10: Production Deployment & Verification
 - [ ] Configure Railway services for backend (FastAPI) and frontend (Vite React).
+- [x] Prepare per-service Railway configs and production container builds.
 - [ ] Apply production environment variables and configure production CORS allowlist.
 - [ ] Execute smoke tests against live Supabase database and deployed services.
 - [ ] Run evaluation test suite with client benchmark questions.

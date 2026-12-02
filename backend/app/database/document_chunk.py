@@ -29,7 +29,9 @@ class DocumentChunk(Base):
             "chunk_index",
             name="uq_document_chunks_document_id_chunk_index",
         ),
-        Index("ix_document_chunks_document_id_chunk_index", "document_id", "chunk_index"),
+        Index(
+            "ix_document_chunks_document_id_chunk_index", "document_id", "chunk_index"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -50,7 +52,7 @@ class DocumentChunk(Base):
     metadata_: Mapped[dict[str, object]] = mapped_column(
         "metadata", JSONB, server_default=expression.text("'{}'::jsonb")
     )
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(1536))
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1024))
     search_vector: Mapped[object] = mapped_column(
         TSVECTOR,
         Computed("to_tsvector('english', chunk_text)", persisted=True),

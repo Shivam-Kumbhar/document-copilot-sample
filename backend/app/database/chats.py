@@ -90,20 +90,22 @@ async def persist_turn(
     thread: ChatThread,
     user_content: str,
     assistant_content: str,
-) -> None:
+    assistant_data: dict[str, object] | None = None,
+) -> ChatMessage:
     """Persist a completed user/assistant turn in one transaction."""
-    session.add_all(
-        [
-            ChatMessage(
-                thread_id=thread.id,
-                role="user",
-                content=user_content,
-            ),
-            ChatMessage(
-                thread_id=thread.id,
-                role="assistant",
-                content=assistant_content,
-            ),
-        ]
+    user_message = ChatMessage(
+        thread_id=thread.id,
+        role="user",
+        content=user_content,
     )
+    assistant_message = ChatMessage(
+        thread_id=thread.id,
+        role="assistant",
+        content=assistant_content,
+        message_data=assistant_data,
+    )
+    session.add_all([user_message, assistant_message])
+    await session.flush()
     await session.commit()
+    await session.refresh(assistant_message)
+    return assistant_message

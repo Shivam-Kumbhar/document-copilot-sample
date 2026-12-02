@@ -42,7 +42,7 @@ export function SignupPage() {
     <main className="auth-page">
       <section className="auth-panel" aria-labelledby="signup-title">
         <div className="brand-mark">DC</div>
-        <p className="auth-kicker">Driftwood Capital</p>
+        <p className="auth-kicker">Document Copilot</p>
         <h1 id="signup-title">Start researching.</h1>
         <p className="auth-intro">Create your secure analyst workspace.</p>
         <form className="auth-form" onSubmit={handleSubmit}>

@@ -24,7 +24,8 @@ flowchart LR
         db[(Postgres<br/>chats, documents, chunks<br/>pgvector + full-text)]
     end
 
-    openai[OpenAI<br/>LLM + embeddings]
+    openai[OpenAI-compatible chat provider]
+    lmstudio[LM Studio<br/>Qwen3 embeddings]
     corpus[SEC filing corpus]
     ingestion[Ingestion pipeline<br/>download, parse, chunk, embed]
 
@@ -38,7 +39,8 @@ flowchart LR
     backend -->|stream answer + citations| browser
 
     corpus --> ingestion
-    ingestion -->|create embeddings| openai
+    backend -->|embed user query| lmstudio
+    ingestion -->|create embeddings| lmstudio
     ingestion -->|store documents + chunks| db
 ```
 
@@ -67,7 +69,7 @@ Backend:
 - FastAPI + Uvicorn
 - Pydantic v2 + pydantic-settings
 - PydanticAI for typed LLM orchestration
-- OpenAI SDK for generation and embeddings
+- OpenAI SDK for chat generation and LM Studio's OpenAI-compatible embeddings API
 - Supabase Python client for server-side database access
 - SQLAlchemy models + Alembic migrations for schema management
 - Supabase `pgvector` for semantic search
@@ -200,7 +202,7 @@ Retrieval and grounding remain independent from PydanticAI. This keeps ingestion
 
 Document Copilot uses hybrid retrieval:
 
-1. Embed the user's query with the configured OpenAI embedding model.
+1. Embed the user's query with the local Qwen3-Embedding-0.6B model.
 2. Run a semantic search over `document_chunks.embedding` with `pgvector`.
 3. Run a lexical search over `document_chunks.search_vector` with Postgres full-text search.
 4. Fuse the two ranked lists in Python with Reciprocal Rank Fusion.
@@ -291,7 +293,7 @@ Supabase tables should be small and product-oriented:
 - token count
 - metadata JSON for ticker, company, filing type, filing date, year, accession number, page, section, and source offsets
 
-Hybrid retrieval runs two bounded queries against `document_chunks`: a semantic `pgvector` query and a Postgres full-text query. The backend fuses those ranked lists with Reciprocal Rank Fusion, then fetches the selected chunks and neighboring context for grounding.
+Hybrid retrieval runs two bounded queries against `document_chunks`: a semantic `pgvector` query and a Postgres full-text query. The 1024-dimensional vectors use an HNSW cosine index. The backend fuses both ranked lists with Reciprocal Rank Fusion, then fetches selected chunks and neighboring context for grounding.
 
 ## Schema Management
 
@@ -309,7 +311,7 @@ The workflow is:
 Normal tables and ordinary indexes should be represented in SQLAlchemy models where practical. The following should be written explicitly in migrations with `op.execute()` or carefully reviewed Alembic operations:
 
 - `create extension if not exists vector`
-- `vector(1536)` embedding columns if the SQLAlchemy type renderer is not sufficient
+- `vector(1024)` embedding columns if the SQLAlchemy type renderer is not sufficient
 - generated `tsvector` columns
 - HNSW indexes for vector search
 - GIN indexes for full-text search and JSON metadata
@@ -362,8 +364,11 @@ Backend settings:
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `DATABASE_URL` for Alembic and direct Postgres access
 - `OPENAI_API_KEY`
+- `OPENAI_EMBEDDING_API_KEY`
+- `OPENAI_EMBEDDING_BASE_URL`
+- `OPENAI_EMBEDDING_MODEL`
+- `OPENAI_EMBEDDING_DIMENSIONS` (1024)
 - `ALLOWED_ORIGINS`
-- embedding model name and dimensions
 
 Do not read environment variables directly from components, route handlers, or services. Frontend code should use `src/lib/env.ts`. Backend code should use `app/config.py`.
 

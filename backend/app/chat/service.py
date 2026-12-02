@@ -4,6 +4,8 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.assistant.outputs import GroundedAnswer
+from app.assistant.service import answer_question
 from app.chat.schemas import (
     MessageResponse,
     ThreadCreateRequest,
@@ -69,14 +71,27 @@ async def remove_thread(session: AsyncSession, thread: ChatThread) -> None:
     await session.commit()
 
 
-async def persist_stub_turn(
+async def generate_and_persist_turn(
     session: AsyncSession,
     thread: ChatThread,
     user_content: str,
-) -> str:
-    """Persist a deterministic assistant response for the vertical slice."""
-    assistant_content = (
-        "Chat is ready. Retrieval and grounded generation will be connected next."
+) -> tuple[GroundedAnswer, uuid.UUID]:
+    """Generate, verify, and atomically persist a grounded assistant turn."""
+    answer = await answer_question(session, user_content)
+    assistant_data: dict[str, object] = {
+        "evidence_status": answer.evidence_status,
+        "citations": [
+            citation.model_dump(mode="json") for citation in answer.citations
+        ],
+        "sources": [
+            passage.model_dump(mode="json") for passage in answer.cited_passages
+        ],
+    }
+    assistant_message = await chats.persist_turn(
+        session,
+        thread,
+        user_content,
+        answer.answer,
+        assistant_data,
     )
-    await chats.persist_turn(session, thread, user_content, assistant_content)
-    return assistant_content
+    return answer, assistant_message.id
